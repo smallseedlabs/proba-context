@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import yaml from 'js-yaml';
 import type { ZodType, ZodTypeDef } from 'zod';
-import type { StepType } from '@smallseedlabs/proba-protocol';
+import type { StepType } from '../protocol.js';
 import {
   contextConfigSchema,
   policyFileSchema,

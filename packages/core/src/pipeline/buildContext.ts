@@ -7,9 +7,9 @@ import {
 } from '../cache/index.js';
 import { SOURCE_NAMES } from '../config/index.js';
 import { computePacketHash } from '../hash/packetHash.js';
-import type { CachedSourcePayload, ResolvedIdentity, StepRoundRecord } from '../ports/index.js';
+import type { CachedSourcePayload, GoalContext, ResolvedIdentity, StepRoundRecord } from '../ports/index.js';
 import { stepRoundKey } from '../ports/index.js';
-import { validateContextRequest } from '../protocol.js';
+import { AUTONOMOUS_STEP_TYPES, validateContextRequest } from '../protocol.js';
 import type {
   ContextGap,
   ContextItem,
@@ -42,6 +42,8 @@ const UNAVAILABLE_CODE: Record<SectionKind, string> = {
   analytics: 'analytics_unavailable',
   tools: 'tools_unavailable',
 };
+
+const AUTONOMOUS_STEP_SET: ReadonlySet<string> = new Set(AUTONOMOUS_STEP_TYPES);
 
 /** Failures of these sources stop the build: a packet without policy or task state is not safe to act on. */
 const BUILD_CRITICAL: ReadonlySet<SectionKind> = new Set<SectionKind>(['policy', 'task']);
@@ -146,8 +148,12 @@ async function run(
   });
   const prior = hasNeeds && deps.stepRoundStore ? await deps.stepRoundStore.get(roundKey) : undefined;
 
+  const templateBudget = deps.templates.get(request.stepType)?.maxBudgetTokens;
+  const autonomousBudget = AUTONOMOUS_STEP_SET.has(request.stepType) ? config.budget.autonomousDefaultTokens : undefined;
+  const effectiveDefaultBudget = templateBudget ?? autonomousBudget ?? config.budget.defaultTokens;
+
   const baseBudgetTokens = Math.min(
-    prior?.baseBudgetTokens ?? request.budgetTokens ?? config.budget.defaultTokens,
+    prior?.baseBudgetTokens ?? request.budgetTokens ?? effectiveDefaultBudget,
     config.budget.maxTokens
   );
   const extraBudgetTokens = hasNeeds
@@ -202,11 +208,26 @@ async function run(
   }
 
   // Step 3: fetch planned jobs in parallel (cache check → fetch → audit), needs-only when extending.
+  // Base memory recall waits only for task + conversation so it can build a goal-aware query.
   const query = { identity, request };
+  const isBaseMemory = (job: FetchJob) => job.kind === 'memory' && !job.needKind;
+  const eagerPromises = new Map<FetchJob, Promise<FetchOutcome>>();
+  for (const job of plan.jobs) {
+    if (!isBaseMemory(job)) {
+      eagerPromises.set(job, fetchWithCache(deps, job, query, identity, request, plan.templateVersion, plan.accepted));
+    }
+  }
+  const taskPromise = [...eagerPromises.entries()].find(([j]) => j.kind === 'task' && !j.needKind)?.[1];
+  const convPromise = [...eagerPromises.entries()].find(([j]) => j.kind === 'conversation' && !j.needKind)?.[1];
   const outcomes = await Promise.all(
-    plan.jobs.map((job) =>
-      fetchWithCache(deps, job, query, identity, request, plan.templateVersion, plan.accepted)
-    )
+    plan.jobs.map(async (job) => {
+      const eager = eagerPromises.get(job);
+      if (eager) return eager;
+      const [taskOut, convOut] = await Promise.all([taskPromise, convPromise]);
+      const goalContext = extractGoalContext(taskOut?.items ?? [], convOut?.items ?? []);
+      const memoryQuery = goalContext ? { ...query, goalContext } : query;
+      return fetchWithCache(deps, job, memoryQuery, identity, request, plan.templateVersion, plan.accepted);
+    })
   );
 
   for (const outcome of outcomes) {
@@ -347,6 +368,13 @@ async function run(
     );
     memoryState.candidates = kept.map((item) => ({ kind: 'memory' as const, item, tokens: itemTokens(deps.tokenizer, item) }));
   }
+  if (memoryState && AUTONOMOUS_STEP_SET.has(request.stepType)) {
+    memoryState.candidates = memoryState.candidates.map((c) =>
+      isEpisodeSummaryItem(c.item)
+        ? { ...c, item: { ...c.item, score: Math.max(c.item.score ?? 0, 10) } }
+        : c
+    );
+  }
 
   for (const [kind, count] of scopeViolations) {
     await audit.emit('context.scope_violation', {
@@ -484,7 +512,7 @@ async function run(
 async function fetchWithCache(
   deps: PipelineDeps,
   job: FetchJob,
-  query: { identity: ResolvedIdentity; request: ContextRequest },
+  query: { identity: ResolvedIdentity; request: ContextRequest; goalContext?: GoalContext },
   identity: ResolvedIdentity,
   request: ContextRequest,
   templateVersion: string,
@@ -558,6 +586,38 @@ function recordBuildMetrics(
   }
   metrics.addScopeViolations(scopeDrops);
   for (const gap of gaps) metrics.incGap(gap.code);
+}
+
+function extractGoalContext(taskItems: readonly ContextItem[], conversationItems: readonly ContextItem[]): GoalContext | undefined {
+  let title: string | undefined;
+  let platform: string | undefined;
+  let objective: string | undefined;
+  for (const item of taskItems) {
+    const data = (item.data ?? {}) as { title?: unknown; platform?: unknown; objective?: unknown };
+    if (!title && typeof data.title === 'string' && data.title.trim()) title = data.title.trim();
+    if (!title && typeof item.text === 'string' && item.text.trim()) title = item.text.trim();
+    if (!platform && typeof data.platform === 'string' && data.platform.trim()) platform = data.platform.trim();
+    if (!objective && typeof data.objective === 'string' && data.objective.trim()) objective = data.objective.trim();
+  }
+  const latestUserMessage = [...conversationItems]
+    .filter((c) => c.trust === 'user' && typeof c.text === 'string' && c.text.trim().length > 0)
+    .sort((a, b) => (a.observedAt < b.observedAt ? 1 : a.observedAt > b.observedAt ? -1 : 0))[0]
+    ?.text?.trim();
+
+  if (!title && !platform && !objective && !latestUserMessage) return undefined;
+  return {
+    ...(title ? { title } : {}),
+    ...(platform ? { platform } : {}),
+    ...(objective ? { objective } : {}),
+    ...(latestUserMessage ? { latestUserMessage } : {}),
+  };
+}
+
+function isEpisodeSummaryItem(item: ContextItem): boolean {
+  if (item.itemId.includes('episode_summary') || item.sourceRef.id.includes('episode_summary')) return true;
+  const data = item.data as { kind?: unknown; type?: unknown; tags?: unknown } | undefined;
+  if (data?.kind === 'brain.episode_summary' || data?.type === 'brain.episode_summary') return true;
+  return Array.isArray(data?.tags) && data.tags.includes('brain.episode_summary');
 }
 
 function requiredByTemplate(deps: PipelineDeps, request: ContextRequest, kind: SectionKind): boolean {

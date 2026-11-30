@@ -24,9 +24,22 @@ export class MemoryHttpSource implements MemorySource {
   }
 
   async recall(query: SourceQuery, limit: number): Promise<SourceResult> {
-    const text = query.request.profile?.trim()
-      ? `context for ${query.request.stepType}`
-      : `context for step ${query.request.stepType}`;
+    const gc = query.goalContext;
+    const isAutonomous =
+      query.request.stepType === 'handle_execution_feedback' || query.request.stepType === 'autonomous_signal';
+    const parts = [
+      isAutonomous ? 'brain.episode_summary' : undefined,
+      gc?.title?.trim(),
+      gc?.platform?.trim(),
+      gc?.objective?.trim(),
+      gc?.latestUserMessage?.trim(),
+    ].filter((part): part is string => Boolean(part && part.length > 0));
+    const text =
+      parts.length > 0
+        ? parts.join(' ')
+        : query.request.profile?.trim()
+          ? `context for ${query.request.stepType}`
+          : `context for step ${query.request.stepType}`;
     return this.search(query, text, limit);
   }
 

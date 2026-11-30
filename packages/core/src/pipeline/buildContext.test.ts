@@ -346,4 +346,89 @@ describe('buildContext: audit', () => {
     expect(packet.manifest.totals.tokens).toBeLessThanOrEqual(900);
     expect(packet.manifest.sources.conversation?.droppedReasons).toHaveProperty('budget');
   });
+
+  it('passes goalContext from task and conversation into base memory.recall', async () => {
+    const h = harness();
+    requiredItems(h.sources);
+    h.sources.items('task', [
+      item('hub.task', {
+        trust: 'system',
+        data: { title: 'Grow B2B signups', platform: 'meta', objective: 'conversions' },
+      }),
+    ]);
+    h.sources.items('conversation', [
+      item('hub.thread', { trust: 'user', text: 'Earlier message', observedAt: '2026-10-28T11:00:00.000Z' }),
+      item('hub.thread', { trust: 'derived', text: 'Assistant reply', observedAt: '2026-10-28T11:05:00.000Z' }),
+      item('hub.thread', { trust: 'user', text: 'Target US founders at $25/day', observedAt: '2026-10-28T11:10:00.000Z' }),
+    ]);
+    let seenGoalContext: unknown;
+    h.sources.set('memory', (query) => {
+      seenGoalContext = query.goalContext;
+      return { items: [] };
+    });
+    await buildContext(h.deps, request(), identity());
+    expect(seenGoalContext).toEqual({
+      title: 'Grow B2B signups',
+      platform: 'meta',
+      objective: 'conversions',
+      latestUserMessage: 'Target US founders at $25/day',
+    });
+  });
+
+  it('recognizes autonomous wake step types with lean budget and brain.episode_summary priority', async () => {
+    const h = harness((c) => {
+      c.budget.autonomousDefaultTokens = 3000;
+    });
+    const templates = h.deps.templates as Map<string, unknown>;
+    templates.set('handle_execution_feedback', {
+      templateVersion: '1',
+      stepType: 'handle_execution_feedback',
+      description: 'Autonomous execution feedback',
+      maxBudgetTokens: 3000,
+      sections: [
+        { kind: 'policy', required: true },
+        { kind: 'task', required: true, maxItems: 1 },
+        { kind: 'memory', required: false, maxItems: 1 },
+        { kind: 'tools', required: true },
+      ],
+    });
+    templates.set('autonomous_signal', {
+      templateVersion: '1',
+      stepType: 'autonomous_signal',
+      description: 'Autonomous wake signal',
+      maxBudgetTokens: 3000,
+      sections: [
+        { kind: 'policy', required: true },
+        { kind: 'task', required: true, maxItems: 1 },
+        { kind: 'memory', required: false, maxItems: 1 },
+        { kind: 'tools', required: true },
+      ],
+    });
+    requiredItems(h.sources);
+    h.sources.items('memory', [
+      item('memory', { itemId: 'mem.generic', text: 'Generic note', score: 0.9 }),
+      item('memory', {
+        itemId: 'mem.episode',
+        text: 'Episode summary: Reddit refused $2/day (minimum $5)',
+        data: { kind: 'brain.episode_summary' },
+        score: 0.2,
+      }),
+    ]);
+
+    const feedbackPacket = await buildContext(
+      h.deps,
+      request({ stepType: 'handle_execution_feedback', budgetTokens: undefined }),
+      identity()
+    );
+    expect(feedbackPacket.manifest.totals.tokens).toBeLessThanOrEqual(3000);
+    const memSection = feedbackPacket.sections.find((s) => s.kind === 'memory');
+    expect(memSection?.items.map((i) => i.itemId)).toEqual(['mem.episode']);
+
+    const signalPacket = await buildContext(
+      h.deps,
+      request({ stepType: 'autonomous_signal', budgetTokens: undefined }),
+      identity()
+    );
+    expect(signalPacket.manifest.totals.tokens).toBeLessThanOrEqual(3000);
+  });
 });

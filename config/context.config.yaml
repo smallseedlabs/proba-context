@@ -47,7 +47,7 @@ sources:
   conversation:
     enabled: true
     timeoutMs: 1000
-    tokenShare: 0.30
+    tokenShare: 0.25
     cache:
       enabled: false
       ttlSeconds: 0
@@ -55,7 +55,7 @@ sources:
   memory:
     enabled: true
     timeoutMs: 1500
-    tokenShare: 0.15
+    tokenShare: 0.22
     cache:
       enabled: false
       ttlSeconds: 0
@@ -63,7 +63,7 @@ sources:
   audit_history:
     enabled: true
     timeoutMs: 1500
-    tokenShare: 0.10
+    tokenShare: 0.08
     cache:
       enabled: false
       ttlSeconds: 0
@@ -87,6 +87,7 @@ sources:
 
 budget:
   defaultTokens: 6000
+  autonomousDefaultTokens: 3000
   maxTokens: 12000
   # Lower numbers are kept first when the budget is tight.
   priorities:

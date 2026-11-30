@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import { sectionKindSchema, stepTypeSchema } from '@smallseedlabs/proba-protocol';
+import { sectionKindSchema } from '@smallseedlabs/proba-protocol';
+import { stepTypeSchema } from '../protocol.js';
 
 /** Kinds of typed needs the protocol defines. */
 export const NEED_KINDS = ['memory_search', 'analytics_compare', 'audit_trace', 'conversation_before'] as const;
@@ -75,6 +76,7 @@ const priorityShape = Object.fromEntries(SOURCE_NAMES.map((name) => [name, z.num
 export const budgetConfigSchema = z
   .object({
     defaultTokens: z.number().int().positive(),
+    autonomousDefaultTokens: z.number().int().positive().optional(),
     maxTokens: z.number().int().positive(),
     /** Section priority when the budget is tight: lower numbers are kept first. */
     priorities: z.object(priorityShape).strict(),
@@ -83,6 +85,10 @@ export const budgetConfigSchema = z
   .refine((b) => b.defaultTokens <= b.maxTokens, {
     message: 'defaultTokens must not exceed maxTokens',
     path: ['defaultTokens'],
+  })
+  .refine((b) => b.autonomousDefaultTokens === undefined || b.autonomousDefaultTokens <= b.maxTokens, {
+    message: 'autonomousDefaultTokens must not exceed maxTokens',
+    path: ['autonomousDefaultTokens'],
   });
 
 export type BudgetConfig = z.infer<typeof budgetConfigSchema>;
@@ -293,6 +299,7 @@ export const templateSchema = z
     templateVersion: z.string().min(1),
     stepType: stepTypeSchema,
     description: z.string().min(1),
+    maxBudgetTokens: z.number().int().positive().optional(),
     sections: z
       .array(templateSectionSchema)
       .min(1)

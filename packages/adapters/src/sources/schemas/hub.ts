@@ -38,6 +38,8 @@ export const goalStateResponseSchema = z
     userId: z.string().min(1),
     threadId: z.string().min(1),
     title: z.string(),
+    platform: z.string().optional(),
+    objective: z.string().optional(),
     status: z.string().min(1),
     step: z.string().nullable(),
     budget: z

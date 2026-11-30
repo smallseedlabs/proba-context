@@ -12,6 +12,7 @@ import { AnalyticsHttpSource } from './analyticsHttpSource.js';
 import { AuditHttpSource } from './auditHttpSource.js';
 import { ConversationHttpSource } from './conversationHttpSource.js';
 import { MemoryHttpSource } from './memoryHttpSource.js';
+import { PlatformKnowledgeHttpSource } from './platformKnowledgeHttpSource.js';
 import { SelfMemoryHttpSource } from './selfMemoryHttpSource.js';
 import { TaskStateHttpSource } from './taskStateHttpSource.js';
 
@@ -35,6 +36,8 @@ export interface HttpSources {
   memory?: MemorySource & { listProfiles?: MemoryHttpSource['listProfiles'] };
   /** Proba's bootstrap self memory (memory-api GET /v1/self), served first in the policy section. */
   self?: SelfMemoryHttpSource;
+  /** Verified platform minimums (memory-api GET /v1/knowledge/platforms), appended to policy on planning steps. */
+  platformKnowledge?: PlatformKnowledgeHttpSource;
   auditHistory?: AuditHistorySource;
   analytics?: AnalyticsSource & { summary?: AnalyticsHttpSource['summary'] };
   task?: TaskStateSource;
@@ -66,6 +69,12 @@ export function createHttpSources(options: CreateHttpSourcesOptions): HttpSource
     result.memoryClient = memoryClient;
     result.memory = new MemoryHttpSource({ client: memoryClient });
     result.self = new SelfMemoryHttpSource({ client: memoryClient, ...(options.now ? { now: () => options.now!().getTime() } : {}) });
+    result.platformKnowledge = new PlatformKnowledgeHttpSource({
+      client: memoryClient,
+      ...(options.now ? { now: () => options.now!().getTime() } : {}),
+      onUnavailable: (reason) =>
+        console.warn(JSON.stringify({ level: 'warn', service: 'proba-context', msg: 'platform knowledge unavailable; continuing without it', reason })),
+    });
     wired.push('memory');
   }
 

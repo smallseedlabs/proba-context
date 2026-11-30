@@ -79,4 +79,30 @@ describe('MemoryHttpSource', () => {
       gapCode: 'source_error',
     } satisfies Partial<SourceAdapterError>);
   });
+
+  it('recall() builds a goal-aware query from goalContext and falls back to stepType when empty', async () => {
+    const fixture = loadUpstreamContract('memory', 'search');
+    const { fetchImpl, calls } = recordingFetch(() => jsonResponse(fixture.response.status, fixture.response.body));
+    const source = new MemoryHttpSource({ client: clientFor('http://memory.test', 'proba-memory', fetchImpl) });
+
+    const baseQuery = actingQuery();
+    await source.recall(
+      {
+        ...baseQuery,
+        goalContext: {
+          title: 'Launch SaaS trial ads',
+          platform: 'meta',
+          objective: 'conversions',
+          latestUserMessage: 'Start with $20/day for US founders',
+        },
+      },
+      5
+    );
+    const body1 = JSON.parse(String(calls[0].init.body)) as Record<string, unknown>;
+    expect(body1.query).toBe('Launch SaaS trial ads meta conversions Start with $20/day for US founders');
+
+    await source.recall(baseQuery, 5);
+    const body2 = JSON.parse(String(calls[1].init.body)) as Record<string, unknown>;
+    expect(body2.query).toBe(`context for step ${baseQuery.request.stepType}`);
+  });
 });

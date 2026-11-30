@@ -32,6 +32,7 @@ import {
   MemoryPacketStore,
   MemoryRateLimiter,
   MemoryStepRoundStore,
+  PlatformKnowledgePolicySource,
   PostgresPacketStore,
   RedisContextCache,
   RedisJtiStore,
@@ -311,9 +312,10 @@ export function createRuntime(env: Env, configPath: string): Runtime {
     .map((s) => s.trim())
     .filter(Boolean);
 
-  // Proba's bootstrap self memory (memory-api) goes first in the policy section whenever memory-api is wired.
-  const withSelf = (base: typeof policy.policy) =>
-    http?.self
+  // Proba's bootstrap self memory (memory-api) goes first in the policy section whenever memory-api is wired;
+  // verified platform minimums follow for planning steps (failing open if memory-api has none or is unreachable).
+  const withSelfAndKnowledge = (base: typeof policy.policy) => {
+    const withSelf = http?.self
       ? new SelfAwarePolicySource({
           base,
           self: http.self,
@@ -321,6 +323,15 @@ export function createRuntime(env: Env, configPath: string): Runtime {
             console.warn(JSON.stringify({ level: 'warn', service: 'proba-context', msg: 'self memory unavailable; packet has policy statements only', reason })),
         })
       : base;
+    return http?.platformKnowledge
+      ? new PlatformKnowledgePolicySource({
+          base: withSelf,
+          knowledge: http.platformKnowledge,
+          onUnavailable: (reason) =>
+            console.warn(JSON.stringify({ level: 'warn', service: 'proba-context', msg: 'platform knowledge unavailable; continuing without it', reason })),
+        })
+      : withSelf;
+  };
   // Its detail entries are memory-section candidates, kept only when relevant to the run (core: scoreSelfDetails).
   const memoryWithSelf =
     http?.memory && http.self
@@ -333,7 +344,7 @@ export function createRuntime(env: Env, configPath: string): Runtime {
       : http?.memory;
 
   let sources = createInProcessSources({
-    policy: withSelf(policy.policy),
+    policy: withSelfAndKnowledge(policy.policy),
     tools: policy.tools,
     clock,
     ...(memoryWithSelf ? { memory: memoryWithSelf } : {}),
@@ -431,7 +442,7 @@ export function createRuntime(env: Env, configPath: string): Runtime {
       policy = loadConfigPolicy(configDir, clock);
       templates = loadTemplates(join(configDir, 'templates'));
       sources = createInProcessSources({
-        policy: withSelf(policy.policy),
+        policy: withSelfAndKnowledge(policy.policy),
         tools: policy.tools,
         clock,
         ...(memoryWithSelf ? { memory: memoryWithSelf } : {}),

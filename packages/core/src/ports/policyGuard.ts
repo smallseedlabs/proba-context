@@ -1,4 +1,4 @@
-import type { StepType } from '@smallseedlabs/proba-protocol';
+import type { StepType } from '../protocol.js';
 
 export type NeedDecision = { allowed: true } | { allowed: false; reason: string };
 

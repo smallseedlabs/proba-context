@@ -1,4 +1,4 @@
-export type { ResolvedIdentity, SourceQuery, SourceResult } from './common.js';
+export type { GoalContext, ResolvedIdentity, SourceQuery, SourceResult } from './common.js';
 export type {
   AnalyticsCompareNeed,
   AnalyticsSource,

@@ -1,4 +1,5 @@
-import type { ActAsAssertionClaims, ContextItem, ContextRequest } from '@smallseedlabs/proba-protocol';
+import type { ActAsAssertionClaims, ContextItem } from '@smallseedlabs/proba-protocol';
+import type { ContextRequest } from '../protocol.js';
 
 /** Identity of the caller, resolved once per request and passed to every source. */
 export interface ResolvedIdentity {
@@ -18,12 +19,22 @@ export interface ResolvedIdentity {
   actAsAssertion?: string;
 }
 
+/** Goal and thread context extracted for goal-aware memory recall. */
+export interface GoalContext {
+  title?: string;
+  platform?: string;
+  objective?: string;
+  latestUserMessage?: string;
+}
+
 /** What every source receives: who is asking, for which request. */
 export interface SourceQuery {
   identity: ResolvedIdentity;
   request: ContextRequest;
   /** Aborted when the source's timeout elapses. */
   signal?: AbortSignal;
+  /** Extracted from task and conversation for goal-aware memory recall. */
+  goalContext?: GoalContext;
 }
 
 /** What every source returns: citable items, newest or most relevant first. */

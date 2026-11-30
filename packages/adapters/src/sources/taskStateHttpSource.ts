@@ -74,6 +74,8 @@ function toTaskItem(state: GoalStateResponse, observedAt: Date): ContextItem {
       goalId: state.goalId,
       threadId: state.threadId,
       title: state.title,
+      ...(state.platform !== undefined ? { platform: state.platform } : {}),
+      ...(state.objective !== undefined ? { objective: state.objective } : {}),
       status: state.status,
       step: state.step,
       budget: state.budget,

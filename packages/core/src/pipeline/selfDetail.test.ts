@@ -66,6 +66,18 @@ describe('self detail relevance signals', () => {
     expect(irrelevant).toBe(3);
     expect(kept[1].score).toBeCloseTo(0.9);
   });
+
+  it('keeps step:-matched case-study entries even when user messages have no WORD_TAGS keywords', () => {
+    const caseStudy = detail('27-case-minimums-vs-lifetime-total', ['step:plan_goal', 'step:interpret_message']);
+    const signals = selfDetailSignals({
+      request: { stepType: 'plan_goal' },
+      task: [task({ campaignIds: [] })],
+      tools: [],
+      conversation: [userSays('hello there')],
+    });
+    const { kept } = scoreSelfDetails([core, caseStudy, ...DETAILS], signals);
+    expect(kept.map((i) => i.itemId)).toContain('self.27-case-minimums-vs-lifetime-total');
+  });
 });
 
 describe('buildContext: self core plus relevant detail', () => {
