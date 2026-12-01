@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { stepTypeSchema } from '@smallseedlabs/proba-protocol';
+import { stepTypeSchema } from '../protocol.js';
 import {
   ConfigError,
   loadContextConfig,

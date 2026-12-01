@@ -88,6 +88,12 @@ export function selfDetailWeight(item: ContextItem, signals: ReadonlyMap<string,
   return tags.reduce<number>((sum, tag) => sum + (typeof tag === 'string' ? (signals.get(tag) ?? 0) : 0), 0);
 }
 
+function hasMatchingStepTag(item: ContextItem, signals: ReadonlyMap<string, number>): boolean {
+  const tags = (item.data as { tags?: unknown } | undefined)?.tags;
+  if (!Array.isArray(tags)) return false;
+  return tags.some((tag) => typeof tag === 'string' && tag.startsWith('step:') && (signals.get(tag) ?? 0) > 0);
+}
+
 /**
  * Keep the relevant detail entries, scored for the existing ranking (more evidence ranks higher, still within the memory
  * section's share and item limit), and drop the rest. Items that are not self details pass through untouched.
@@ -101,7 +107,7 @@ export function scoreSelfDetails(items: readonly ContextItem[], signals: Readonl
       continue;
     }
     const weight = selfDetailWeight(item, signals);
-    if (weight < SELF_DETAIL_MIN_WEIGHT) {
+    if (weight < SELF_DETAIL_MIN_WEIGHT && !hasMatchingStepTag(item, signals)) {
       irrelevant += 1;
       continue;
     }

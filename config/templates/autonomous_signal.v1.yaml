@@ -1,0 +1,19 @@
+# Template for the autonomous_signal step. Versioned: bump templateVersion when the section list changes.
+templateVersion: "1"
+stepType: autonomous_signal
+description: Evaluate an autonomous wake signal (metrics, budget, pacing) with lean context.
+maxBudgetTokens: 3000
+sections:
+  - kind: policy
+    required: true
+  - kind: task
+    required: true
+    maxItems: 1
+  - kind: memory
+    required: false
+    maxItems: 6
+  - kind: analytics
+    required: false
+    maxItems: 5
+  - kind: tools
+    required: true

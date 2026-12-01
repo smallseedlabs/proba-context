@@ -62,6 +62,18 @@ function isGoalInScope(
   return true;
 }
 
+export function sanitizeBudgetEntry(entry: unknown): unknown {
+  if (!entry || typeof entry !== 'object') return entry;
+  const obj = entry as Record<string, unknown>;
+  if (typeof obj.total === 'number' && Number.isFinite(obj.total) && obj.total > 0) {
+    // Total-budget goals must not expose a derived 7-day daily figure (e.g. total / 7 = 1.42)
+    // because the planner mistakes it for a hard daily cap and refuses valid shorter runs.
+    const { daily: _omitted, ...rest } = obj;
+    return rest;
+  }
+  return entry;
+}
+
 function toTaskItem(state: GoalStateResponse, observedAt: Date): ContextItem {
   return {
     itemId: `task.${state.goalId}`,
@@ -74,9 +86,15 @@ function toTaskItem(state: GoalStateResponse, observedAt: Date): ContextItem {
       goalId: state.goalId,
       threadId: state.threadId,
       title: state.title,
+      ...(state.platform !== undefined ? { platform: state.platform } : {}),
+      ...(state.objective !== undefined ? { objective: state.objective } : {}),
       status: state.status,
       step: state.step,
-      budget: state.budget,
+      budget: {
+        ...state.budget,
+        current: sanitizeBudgetEntry(state.budget.current),
+        proposed: sanitizeBudgetEntry(state.budget.proposed),
+      },
       approvals: state.approvals,
       declines: state.declines,
       campaignIds: state.campaignIds,

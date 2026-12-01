@@ -18,8 +18,19 @@ export {
 } from './sources/inProcessSources.js';
 export { MemoryHttpSource, type MemoryHttpSourceOptions } from './sources/memoryHttpSource.js';
 export { SELF_MEMORY_SOURCE, SelfMemoryHttpSource, type SelfMemoryHttpSourceOptions, type SelfMemoryItems } from './sources/selfMemoryHttpSource.js';
+export {
+  PLATFORM_KNOWLEDGE_SOURCE,
+  PLANNING_STEPS,
+  PlatformKnowledgeHttpSource,
+  type PlatformKnowledgeHttpSourceOptions,
+} from './sources/platformKnowledgeHttpSource.js';
 export { SelfAwareMemorySource, type SelfAwareMemorySourceOptions, type SelfDetailFetcher } from './sources/selfAwareMemory.js';
 export { SelfAwarePolicySource, type SelfAwarePolicySourceOptions, type SelfFetcher } from './policy/selfAwarePolicy.js';
+export {
+  PlatformKnowledgePolicySource,
+  type PlatformKnowledgeFetcher,
+  type PlatformKnowledgePolicySourceOptions,
+} from './policy/platformKnowledgePolicy.js';
 export { AuditHttpSource, type AuditHttpSourceOptions } from './sources/auditHttpSource.js';
 export { AnalyticsHttpSource, type AnalyticsHttpSourceOptions } from './sources/analyticsHttpSource.js';
 export { TaskStateHttpSource, type TaskStateHttpSourceOptions } from './sources/taskStateHttpSource.js';

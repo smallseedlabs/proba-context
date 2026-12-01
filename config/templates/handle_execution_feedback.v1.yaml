@@ -1,0 +1,19 @@
+# Template for the handle_execution_feedback step. Versioned: bump templateVersion when the section list changes.
+templateVersion: "1"
+stepType: handle_execution_feedback
+description: React to execution feedback (refusals, outcomes, provider errors) on an autonomous wake.
+maxBudgetTokens: 3000
+sections:
+  - kind: policy
+    required: true
+  - kind: task
+    required: true
+    maxItems: 1
+  - kind: memory
+    required: false
+    maxItems: 6
+  - kind: audit_history
+    required: false
+    maxItems: 5
+  - kind: tools
+    required: true
